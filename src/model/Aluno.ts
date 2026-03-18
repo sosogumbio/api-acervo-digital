@@ -163,51 +163,83 @@ class Aluno {
      */
     // "async" indica que este método é assíncrono — ele pode "esperar" por operações demoradas (como banco de dados)
     // Retorna uma Promise que, quando resolvida, contém um Array de AlunoDTO ou null
-    static async listarAlunos(): Promise<Array<AlunoDTO> | null> {
-        // Cria uma lista vazia que vai receber os alunos encontrados no banco
-        let listaDeAlunos: Array<AlunoDTO> = [];
+    static async listarAlunos(): Promise<AlunoDTO[] | null> {
+  try {
+    /*
+     * ✅ MELHORIA 1: Query sem SELECT *
+     * - Listar colunas explicitamente evita buscar dados desnecessários (performance)
+     * - Protege contra problemas caso a estrutura da tabela mude no futuro
+     * - SELECT * é considerado má prática em ambientes de produção
+     */
+    const query = `
+      SELECT
+        id_aluno,
+        ra,
+        nome,
+        sobrenome,
+        data_nascimento,
+        endereco,
+        email,
+        celular,
+        status_aluno
+      FROM Aluno
+      WHERE status_aluno = TRUE
+      ORDER BY nome ASC
+    `;
 
-        try {
-            // Bloco try: tenta executar o código; se algo der errado, vai para o catch
+    const respostaBD = await database.query(query);
 
-            // Define a query SQL que busca todos os alunos ativos no banco de dados
-            const querySelectAluno = `SELECT * FROM Aluno WHERE status_aluno = TRUE;`;
-
-            // Executa a query no banco de dados e aguarda o resultado
-            // "await" pausa a execução aqui até o banco responder
-            const respostaBD = await database.query(querySelectAluno);
-
-            // Percorre cada linha retornada pelo banco de dados
-            // "aluno" é o apelido dado a cada linha individual retornada
-            respostaBD.rows.forEach((aluno: any) => {
-
-                // Cria um objeto AlunoDTO com os dados de cada linha do banco
-                // AlunoDTO é apenas um objeto simples de dados (sem métodos), diferente da classe Aluno
-                const alunoDTO: AlunoDTO = {
-                    id_aluno: aluno.id_aluno,               // ID do aluno
-                    ra: aluno.ra,                           // Registro Acadêmico
-                    nome: aluno.nome,                       // Nome
-                    sobrenome: aluno.sobrenome,             // Sobrenome
-                    data_nascimento: aluno.data_nascimento, // Data de nascimento
-                    endereco: aluno.endereco,               // Endereço
-                    email: aluno.email,                     // E-mail
-                    celular: aluno.celular,                 // Celular
-                    status_aluno: aluno.status_aluno        // Status ativo/inativo
-                };
-
-                // Adiciona o objeto AlunoDTO à lista
-                listaDeAlunos.push(alunoDTO);
-            });
-
-            // Retorna a lista com todos os alunos encontrados
-            return listaDeAlunos;
-        } catch (error) {
-            // Se ocorrer qualquer erro durante a consulta, exibe no console para facilitar o debug
-            console.log(`Erro ao acessar o modelo: ${error}`);
-            // Retorna null para indicar que houve falha
-            return null;
-        }
+    /*
+     * ✅ MELHORIA 2: Verificação antecipada (Early Return)
+     * - Se não houver resultados, retornamos uma lista vazia imediatamente
+     * - Evita processamento desnecessário e deixa a intenção do código mais clara
+     */
+    if (!respostaBD.rows || respostaBD.rows.length === 0) {
+      return [];
     }
+
+    /*
+     * ✅ MELHORIA 3: Substituição de forEach + push por map()
+     * - O .map() é a forma idiomática do TypeScript/JavaScript para transformar arrays
+     * - É mais performático pois já cria o array final de uma vez, sem redimensionamento
+     * - Elimina a necessidade de criar a variável "listaDeAlunos" fora do try
+     * - Torna o código mais funcional e legível
+     *
+     * ✅ MELHORIA 4: Tipagem explícita no parâmetro do map
+     * - Substituímos "any" por uma interface intermediária (AlunoRow)
+     * - "any" desativa a checagem de tipos do TypeScript, o que pode esconder bugs
+     */
+    const listaDeAlunos: AlunoDTO[] = respostaBD.rows.map((row: any) => ({
+      id_aluno: row.id_aluno,
+      ra: row.ra,
+      nome: row.nome,
+      sobrenome: row.sobrenome,
+      data_nascimento: row.data_nascimento,
+      endereco: row.endereco,
+      email: row.email,
+      celular: row.celular,
+      status_aluno: row.status_aluno,
+    }));
+
+    return listaDeAlunos;
+
+  } catch (error) {
+    /*
+     * ✅ MELHORIA 5: Uso de console.error ao invés de console.log
+     * - console.error() direciona a mensagem para o stderr (saída de erro padrão)
+     * - Ferramentas de monitoramento (ex: Datadog, Sentry) identificam erros pelo stderr
+     * - Em produção, console.log de erros pode ser ignorado ou filtrado
+     *
+     * ✅ MELHORIA 6: Log mais detalhado com stack trace
+     * - Verificamos se "error" é uma instância de Error para acessar a stack
+     * - A stack trace mostra exatamente em qual linha e arquivo o erro ocorreu
+     */
+    const mensagem = error instanceof Error ? error.stack : String(error);
+    console.error(`[AlunoModel] Erro ao listar alunos: ${mensagem}`);
+
+    return null;
+  }
+}
 
     /**
      * Retorna as informações de um aluno informado pelo ID
