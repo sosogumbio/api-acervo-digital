@@ -208,56 +208,156 @@ class Emprestimo {
      */
     // Recebe o ID do empréstimo e retorna um único EmprestimoDTO ou null
     static async listarEmprestimo(id_emprestimo: number): Promise<EmprestimoDTO | null> {
-        try {
-            // Query SQL com JOIN igual ao listarEmprestimos, mas filtrando por um ID específico
-            // O "$1" é o placeholder que será substituído pelo valor de id_emprestimo (proteção contra SQL Injection)
-            const querySelectEmprestimo = `SELECT e.id_emprestimo, e.id_aluno, e.id_livro,
-                       e.data_emprestimo, e.data_devolucao, e.status_emprestimo, e.status_emprestimo_registro,
-                       a.ra, a.nome, a.sobrenome, a.celular, a.email,
-                       l.titulo, l.autor, l.editora, l.isbn
-                FROM Emprestimo e
-                JOIN Aluno a ON e.id_aluno = a.id_aluno
-                JOIN Livro l ON e.id_livro = l.id_livro
-                WHERE e.id_emprestimo = $1;`;
+    /*
+     * Validação defensiva do argumento.
+     *
+     * IDs inválidos (negativos, zero, decimais, NaN) nunca existirão no banco,
+     * então nem vale abrir uma conexão. Lançamos erro explícito porque isso
+     * indica um bug no chamador — não um "empréstimo não encontrado".
+     */
+    if (!Number.isInteger(id_emprestimo) || id_emprestimo <= 0) {
+        throw new Error(
+            `[EmprestimoModel] ID inválido: "${id_emprestimo}". Esperado: inteiro positivo.`
+        );
+    }
 
-            // Executa a query passando o id_emprestimo como parâmetro (substitui o $1)
-            const respostaBD = await database.query(querySelectEmprestimo, [id_emprestimo]);
+    try {
+        /*
+         * Query com JOIN explícito entre três tabelas.
+         *
+         * Por que JOIN e não três SELECTs separados?
+         * Uma única query com JOIN é executada inteiramente dentro do banco,
+         * que já tem os dados em memória e índices otimizados. Três queries
+         * separadas significariam três viagens de rede — muito mais lento.
+         *
+         * Alias de coluna (ex: a.nome AS aluno_nome):
+         * Aluno e Livro têm colunas com nomes parecidos (nome, autor...).
+         * Sem alias, se duas tabelas retornassem uma coluna "nome", o driver
+         * poderia sobrescrever silenciosamente uma com a outra no objeto rows[0].
+         * Com alias únicos, cada valor tem uma chave garantidamente distinta.
+         *
+         * O placeholder $1 é substituído com segurança pelo driver,
+         * prevenindo SQL Injection.
+         */
+        const querySelectEmprestimo = `
+            SELECT
+                -- Campos do empréstimo
+                e.id_emprestimo,
+                e.id_aluno,
+                e.id_livro,
+                e.data_emprestimo,
+                e.data_devolucao,
+                e.status_emprestimo,
+                e.status_emprestimo_registro,
 
-            // Monta o objeto EmprestimoDTO com os dados da primeira (e única) linha retornada
-            // rows[0] acessa a primeira linha do resultado
-            const emprestimoDTO: EmprestimoDTO = {
-                id_emprestimo: respostaBD.rows[0].id_emprestimo,
-                data_emprestimo: respostaBD.rows[0].data_emprestimo,
-                data_devolucao: respostaBD.rows[0].data_devolucao,
-                status_emprestimo: respostaBD.rows[0].status_emprestimo,
-                status_emprestimo_registro: respostaBD.rows[0].status_emprestimo_registro,
-                // Objeto aninhado com dados do aluno
-                aluno: {
-                    id_aluno: respostaBD.rows[0].id_aluno,
-                    ra: respostaBD.rows[0].ra,
-                    nome: respostaBD.rows[0].nome,
-                    sobrenome: respostaBD.rows[0].sobrenome,
-                    celular: respostaBD.rows[0].celular,
-                    email: respostaBD.rows[0].email
-                },
-                // Objeto aninhado com dados do livro
-                livro: {
-                    id_livro: respostaBD.rows[0].id_livro,
-                    titulo: respostaBD.rows[0].titulo,
-                    autor: respostaBD.rows[0].autor,
-                    editora: respostaBD.rows[0].editora,
-                    isbn: respostaBD.rows[0].isbn
-                }
-            };
+                -- Campos do aluno (com alias para evitar conflito de nomes)
+                a.ra              AS aluno_ra,
+                a.nome            AS aluno_nome,
+                a.sobrenome       AS aluno_sobrenome,
+                a.celular         AS aluno_celular,
+                a.email           AS aluno_email,
 
-            // Retorna o objeto empréstimo montado com os dados do banco
-            return emprestimoDTO;
-        } catch (error) {
-            // Exibe o erro no console e retorna null em caso de falha
-            console.error(`Erro ao realizar consulta: ${error}`);
+                -- Campos do livro (com alias para evitar conflito de nomes)
+                l.titulo          AS livro_titulo,
+                l.autor           AS livro_autor,
+                l.editora         AS livro_editora,
+                l.isbn            AS livro_isbn
+
+            FROM  emprestimo e
+            JOIN  aluno      a ON a.id_aluno = e.id_aluno
+            JOIN  livro      l ON l.id_livro = e.id_livro
+            WHERE e.id_emprestimo = $1
+        `;
+
+        const respostaBD = await database.query(querySelectEmprestimo, [id_emprestimo]);
+
+        /*
+         * Verificação obrigatória antes de acessar rows[0].
+         *
+         * Se nenhum empréstimo for encontrado com o ID fornecido, rows será um
+         * array vazio. Acessar rows[0] nesse caso retornaria undefined, e qualquer
+         * acesso a propriedade (ex: rows[0].id_emprestimo) lançaria um TypeError.
+         *
+         * Retornamos null — sinal limpo para o controller responder com HTTP 404.
+         */
+        if (respostaBD.rows.length === 0) {
             return null;
         }
+
+        /*
+         * Desestruturação de rows[0] com alias correspondentes aos da query.
+         *
+         * Em vez de repetir respostaBD.rows[0].campo em cada linha do DTO
+         * (16 acessos ao mesmo objeto), extraímos tudo de uma vez.
+         * Isso elimina repetição, reduz chance de typo e torna o mapeamento
+         * abaixo muito mais legível.
+         */
+        const {
+            id_emprestimo: id_emp,
+            id_aluno,
+            id_livro,
+            data_emprestimo,
+            data_devolucao,
+            status_emprestimo,
+            status_emprestimo_registro,
+            aluno_ra,
+            aluno_nome,
+            aluno_sobrenome,
+            aluno_celular,
+            aluno_email,
+            livro_titulo,
+            livro_autor,
+            livro_editora,
+            livro_isbn
+        } = respostaBD.rows[0];
+
+        /*
+         * Monta e retorna o DTO com objetos aninhados para aluno e livro.
+         *
+         * O DTO (Data Transfer Object) é o contrato de dados da API:
+         * define exatamente quais campos serão expostos ao cliente.
+         * Aninhar aluno e livro dentro do empréstimo evita que o controller
+         * precise fazer chamadas adicionais para buscar esses dados.
+         */
+        const emprestimoDTO: EmprestimoDTO = {
+            id_emprestimo: id_emp,
+            data_emprestimo,
+            data_devolucao,
+            status_emprestimo,
+            status_emprestimo_registro,
+            aluno: {
+                id_aluno,
+                ra:        aluno_ra,
+                nome:      aluno_nome,
+                sobrenome: aluno_sobrenome,
+                celular:   aluno_celular,
+                email:     aluno_email
+            },
+            livro: {
+                id_livro,
+                titulo:   livro_titulo,
+                autor:    livro_autor,
+                editora:  livro_editora,
+                isbn:     livro_isbn
+            }
+        };
+
+        return emprestimoDTO;
+
+    } catch (error) {
+        /*
+         * console.error escreve no stderr — separado dos logs normais
+         * e monitorável independentemente em produção.
+         *
+         * Relançamos o erro para que o controller decida como responder
+         * ao cliente (ex: HTTP 500). Retornar null seria ambíguo — o
+         * controller não conseguiria distinguir "não encontrado" de
+         * "banco fora do ar".
+         */
+        console.error("[EmprestimoModel] Erro ao consultar empréstimo:", (error as Error).message);
+        throw error;
     }
+}
 
     /**
      * Cadastra um novo empréstimo no banco de dados

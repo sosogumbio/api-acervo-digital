@@ -1,13 +1,10 @@
-// Importa o tipo AlunoDTO, que define a "forma" dos dados de um aluno (como um molde/contrato)
 import type AlunoDTO from "../dto/AlunoDTO.js";
-// Importa a classe DatabaseModel, responsável por gerenciar a conexão com o banco de dados
+
 import { DatabaseModel } from "./DatabaseModel.js";
 
-// Cria uma instância do DatabaseModel e acessa o pool de conexões com o banco de dados
-// O "pool" é um conjunto de conexões reutilizáveis, mais eficiente que abrir/fechar uma por vez
+
 const database = new DatabaseModel().pool;
 
-// Define a classe Aluno, que representa um aluno no sistema
 class Aluno {
 
     // Atributo privado: ID único do aluno no banco de dados (começa em 0, pois ainda não foi salvo)
@@ -29,8 +26,7 @@ class Aluno {
     // Atributo privado: Status do aluno (true = ativo, false = inativo/removido)
     private status_aluno: boolean = true;
 
-    // Construtor: método especial chamado automaticamente ao criar um novo objeto Aluno
-    // Os parâmetros com "_" na frente são uma convenção para diferenciar dos atributos da classe
+    
     constructor(
         _nome: string,           // Nome obrigatório
         _sobrenome: string,      // Sobrenome obrigatório
@@ -39,76 +35,70 @@ class Aluno {
         _email: string,          // E-mail obrigatório
         _celular?: string        // Celular opcional (o "?" indica que pode ser omitido)
     ) {
-        // Atribui o valor recebido ao atributo interno da classe
+       
         this.nome = _nome;
         this.sobrenome = _sobrenome;
         this.data_nascimento = _data_nascimento;
         this.endereco = _endereco;
         this.email = _email;
-        // Se _celular foi informado, usa esse valor; senão, usa string vazia ("")
-        // O operador "??" é chamado de "nullish coalescing" — retorna o lado direito se o esquerdo for null/undefined
+       
         this.celular = _celular ?? "";
     }
 
-    // ==================== GETTERS E SETTERS ====================
-    // Getters e setters são métodos públicos que permitem ler/alterar atributos privados com segurança
-
-    // Getter: retorna o ID do aluno
     public getIdAluno(): number {
         return this.id_aluno;
     }
 
-    // Setter: define um novo valor para o ID do aluno
+ 
     public setIdAluno(id_aluno: number): void {
         this.id_aluno = id_aluno;
     }
 
-    // Getter: retorna o RA do aluno
+   
     public getRa(): string {
         return this.ra;
     }
 
-    // Setter: define um novo valor para o RA do aluno
+   
     public setRa(ra: string): void {
         this.ra = ra;
     }
 
-    // Getter: retorna o nome do aluno
+    
     public getNome(): string {
         return this.nome;
     }
 
-    // Setter: define um novo valor para o nome do aluno
+  
     public setNome(nome: string): void {
         this.nome = nome;
     }
 
-    // Getter: retorna o sobrenome do aluno
+
     public getSobrenome(): string {
         return this.sobrenome;
     }
 
-    // Setter: define um novo valor para o sobrenome do aluno
     public setSobrenome(sobrenome: string): void {
         this.sobrenome = sobrenome;
     }
 
-    // Getter: retorna a data de nascimento do aluno
+  
     public getDataNascimento(): Date {
         return this.data_nascimento;
     }
 
-    // Setter: define uma nova data de nascimento para o aluno
+  
     public setDataNascimento(data_nascimento: Date): void {
         this.data_nascimento = data_nascimento;
     }
 
-    // Getter: retorna o endereço do aluno
+
     public getEndereco(): string {
         return this.endereco;
     }
 
-    // Setter: define um novo endereço para o aluno
+    
     public setEndereco(endereco: string): void {
         this.endereco = endereco;
     }

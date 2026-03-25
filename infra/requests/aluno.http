@@ -8,25 +8,25 @@ POST http://localhost:3333/api/alunos
 Content-Type: application/json
 
 {
-  "nome": "Joselito",
-  "sobrenome": "Santos",
-  "data_nascimento": "2003-07-10T03:00:00.000Z",
-  "endereco": "Rua do Ingá, 001",
-  "email": "joselito@semnocao.com",
-  "celular": "16991915545"
+    "nome": "Carlos",
+    "sobrenome": "Oliveira",
+    "data_nascimento": "2001-03-15T03:00:00.000Z",
+    "endereco": "Av. Paulista, 1500",
+    "email": "carlos.oliveira@email.com",
+    "celular": "11987654321"
 }
 
 ###
-PUT http://localhost:3333/api/alunos/3
+PUT http://localhost:3333/api/alunos/5
 Content-Type: application/json
 
 {
-  "nome": "Joselito",
-  "sobrenome": "Freitas",
-  "data_nascimento": "2003-07-10T03:00:00.000Z",
-  "endereco": "Rua do Ingá, 811",
-  "email": "joselito@semnocao.com",
-  "celular": "16991915545"
+    "nome": "Carlos",
+    "sobrenome": "Oliveira",
+    "data_nascimento": "2001-03-15T03:00:00.000Z",
+    "endereco": "Av. Paulista, 1500",
+    "email": "carlos.oliveira@email.com",
+    "celular": "11987654321"
 }
 
 ###
